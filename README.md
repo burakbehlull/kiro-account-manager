@@ -32,11 +32,13 @@ Kiro authenticates users per `(email, provider)` pair — meaning a single email
 ## 🚀 Usage & Development
 
 ### Prerequisites
+
 - **Node.js** (v20+)
 - **Rust & Cargo** (stable)
 - **Windows:** Visual Studio C++ Build Tools (`link.exe`) for native Tauri builds
 
 ### Commands
+
 ```bash
 # Install frontend dependencies
 npm install
@@ -54,23 +56,22 @@ npm run build
 npm run tauri build
 ```
 
-*(On Windows PowerShell, if `npm.ps1` is blocked by execution policy, use `npm.cmd` instead of `npm`.)*
+_(On Windows PowerShell, if `npm.ps1` is blocked by execution policy, use `npm.cmd` instead of `npm`.)_
 
 ---
 
 ## 🛠️ Tech Stack
 
-| Layer | Technologies |
-|---|---|
-| **Desktop & Backend** | Tauri v2, Rust (2024 edition), `tokio`, `axum` (HTTP/SSE Reverse Proxy), `reqwest` (`rustls-tls`) |
-| **Security & OS** | `aes-gcm` (AES-256-GCM), `keyring` (OS Credential Manager), `sha1` / `sha2`, `base64`, `winreg` (Windows) |
-| **Frontend** | React 19, TypeScript, Vite, Zustand, Tailwind CSS v4 |
-| **UI Components** | `shadcn/ui`, Magic UI (`BorderBeam`, `NumberTicker`, `ShimmerButton`), Eldora UI (`SpotlightCard`), 21st.dev (`CircularGauge`, `SharkPill`), `lucide-react` |
-| **Testing** | Vitest (`src/types/account.test.ts`), Rust `cargo check --tests` |
+| Layer                 | Technologies                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Desktop & Backend** | Tauri v2, Rust (2024 edition), `tokio`, `axum` (HTTP/SSE Reverse Proxy), `reqwest` (`rustls-tls`)                                                           |
+| **Security & OS**     | `aes-gcm` (AES-256-GCM), `keyring` (OS Credential Manager), `sha1` / `sha2`, `base64`, `winreg` (Windows)                                                   |
+| **Frontend**          | React 19, TypeScript, Vite, Zustand, Tailwind CSS v4                                                                                                        |
+| **UI Components**     | `shadcn/ui`, Magic UI (`BorderBeam`, `NumberTicker`, `ShimmerButton`), Eldora UI (`SpotlightCard`), 21st.dev (`CircularGauge`, `SharkPill`), `lucide-react` |
+| **Testing**           | Vitest (`src/types/account.test.ts`), Rust `cargo check --tests`                                                                                            |
 
 ---
 
 ## 📚 Documentation
+
 - [Türkçe Döküman](docs/README_TR.md)
-- [Architecture & Migration Plan](docs/plan.md)
-- [Step-by-Step Todo Plan](docs/todo-plan.md)
