@@ -1,3 +1,6 @@
 exampleproject
 node_modules
 docs
+cargo.lock
+target
+dist
