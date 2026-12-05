@@ -1,6 +1,6 @@
 exampleproject
 node_modules
-docs
+docs/plan.md
 cargo.lock
 target
 dist
