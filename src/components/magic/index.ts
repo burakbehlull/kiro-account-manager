@@ -1,2 +1,3 @@
-// Magic UI bileşenleri (BorderBeam, NumberTicker, AnimatedList, ShimmerButton)
-export {};
+export { BorderBeam } from "./BorderBeam";
+export { NumberTicker } from "./NumberTicker";
+export { ShimmerButton } from "./ShimmerButton";

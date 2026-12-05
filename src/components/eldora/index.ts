@@ -1,2 +1,1 @@
-// Eldora UI bileşenleri
-export {};
+export { SpotlightCard } from "./SpotlightCard";

@@ -1,50 +1,85 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useEffect, useState } from "react";
+import { Sidebar, type PageId } from "@/components/layout/Sidebar";
+import { TopBar } from "@/components/layout/TopBar";
+import { DashboardPage } from "@/pages/DashboardPage";
+import { MatrixPage } from "@/pages/MatrixPage";
+import { SettingsPage } from "@/pages/SettingsPage";
+import { SectionPlaceholder } from "@/pages/PlaceholderPages";
+import { ACCENT_PRESETS, useSettingsStore } from "@/stores/settings";
+import { useTranslation } from "@/hooks/useTranslation";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+export function App() {
+  const [currentPage, setCurrentPage] = useState<PageId>("dashboard");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { theme, accentColor } = useSettingsStore();
+  const { t } = useTranslation();
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    const preset = ACCENT_PRESETS[accentColor];
+    document.documentElement.style.setProperty("--accent-primary", preset.primary);
+    document.documentElement.style.setProperty("--accent-glow", preset.glow);
+  }, [theme, accentColor]);
+
+  const renderPage = () => {
+    switch (currentPage) {
+      case "dashboard":
+        return <DashboardPage onNavigateMatrix={() => setCurrentPage("matrix")} />;
+      case "matrix":
+        return <MatrixPage />;
+      case "accounts":
+        return (
+          <SectionPlaceholder
+            title={t.nav.accounts}
+            description="Tüm hesap listesi, filtreleme ve toplu işlemler"
+            stepHint="Adım 4 ve Adım 5 ile aktif edilecek."
+          />
+        );
+      case "proxy":
+        return (
+          <SectionPlaceholder
+            title={t.nav.proxy}
+            description="OpenAI ve Claude uyumlu Rust Axum Reverse Proxy"
+            stepHint="Adım 7 ile aktif edilecek."
+          />
+        );
+      case "machineId":
+        return (
+          <SectionPlaceholder
+            title={t.nav.machineId}
+            description="Cihaz kimliği okuma, değiştirme ve yedekleme"
+            stepHint="Adım 6 ile aktif edilecek."
+          />
+        );
+      case "logs":
+        return (
+          <SectionPlaceholder
+            title={t.nav.logs}
+            description="Hesap yenileme, geçiş ve proxy istek günlükleri"
+            stepHint="Adım 6 ve Adım 7 ile aktif edilecek."
+          />
+        );
+      case "settings":
+        return <SettingsPage />;
+    }
+  };
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
+    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+      <Sidebar
+        currentPage={currentPage}
+        onNavigate={setCurrentPage}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+      />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <TopBar
+          currentPage={currentPage}
+          onOpenAddWizard={() => setCurrentPage("matrix")}
         />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+        <main className="flex-1 overflow-y-auto p-6">{renderPage()}</main>
+      </div>
+    </div>
   );
 }
 

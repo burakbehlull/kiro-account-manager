@@ -56,6 +56,8 @@
 
 :root {
   --radius: 0.625rem;
+  --accent-primary: #6366f1;
+  --accent-glow: rgba(99, 102, 241, 0.28);
   --background: oklch(1 0 0);
   --foreground: oklch(0.141 0.005 285.823);
   --card: oklch(1 0 0);
