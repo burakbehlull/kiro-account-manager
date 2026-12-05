@@ -18,6 +18,7 @@ import type { IdpType } from "@/types/account";
 export function App() {
   const [currentPage, setCurrentPage] = useState<PageId>("dashboard");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [modalProvider, setModalProvider] = useState<IdpType | undefined>(undefined);
   const [modalEmail, setModalEmail] = useState<string>("");
@@ -102,7 +103,11 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+    <div
+      className={`flex h-screen w-screen overflow-hidden bg-background text-foreground ${
+        isMaximized ? "" : "rounded-2xl border border-border/80 shadow-2xl"
+      }`}
+    >
       <Sidebar
         currentPage={currentPage}
         onNavigate={setCurrentPage}
@@ -113,6 +118,7 @@ export function App() {
         <TopBar
           currentPage={currentPage}
           onOpenAddWizard={() => openAddModal()}
+          onMaximizedChange={setIsMaximized}
         />
         <main className="flex-1 overflow-y-auto p-6">{renderPage()}</main>
       </div>

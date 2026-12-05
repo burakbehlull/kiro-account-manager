@@ -801,3 +801,27 @@ pub async fn check_account_usage(account: Account) -> Result<Account, String> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pkce_pair_generates_valid_values() {
+        let (verifier, challenge, state) = generate_pkce_pair();
+        assert!(verifier.len() >= 43);
+        assert!(challenge.len() >= 43);
+        assert!(!state.is_empty());
+        assert_ne!(verifier, challenge);
+    }
+
+    #[test]
+    fn extract_code_and_state_parses_kiro_uri() {
+        let (code, state) = extract_code_and_state(
+            "kiro://kiro.kiroAgent/authenticate-success?code=abc123&state=xyz789",
+        )
+        .unwrap();
+        assert_eq!(code, "abc123");
+        assert_eq!(state.as_deref(), Some("xyz789"));
+    }
+}

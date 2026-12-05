@@ -328,3 +328,21 @@ pub fn rollback_kiro_ide() -> Result<String, String> {
 pub fn check_kiro_running() -> bool {
     is_kiro_ide_running()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_id_hash_is_40_hex_chars() {
+        let hash = compute_client_id_hash(DEFAULT_BUILDER_START_URL);
+        assert_eq!(hash.len(), 40);
+        assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn epoch_ms_formats_iso_utc() {
+        let iso = epoch_ms_to_iso(1_735_689_600_000);
+        assert_eq!(iso, "2025-01-01T00:00:00.000Z");
+    }
+}
