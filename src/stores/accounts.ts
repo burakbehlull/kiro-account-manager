@@ -8,17 +8,43 @@ import {
 } from "@/types/account";
 import { useSettingsStore } from "./settings";
 
+export interface AppLogEntry {
+  id: string;
+  time: number;
+  level: "info" | "warn" | "error";
+  message: string;
+}
+
+interface SwitchResult {
+  success: boolean;
+  tokenPath: string;
+  kiroRunning: boolean;
+  cliSynced: boolean;
+  updatedAccount: Account;
+  message: string;
+}
+
 interface AccountsState {
   accounts: Account[];
   activeAccountId: string | null;
+  autoSwitchEnabled: boolean;
+  autoSwitchThreshold: number;
+  lastSwitchNotice: string | null;
+  logs: AppLogEntry[];
   loading: boolean;
   error: string | null;
 
+  addLog: (level: AppLogEntry["level"], message: string) => void;
+  clearLogs: () => void;
+  setAutoSwitch: (enabled: boolean, threshold?: number) => Promise<void>;
   loadVault: () => Promise<void>;
   saveVault: () => Promise<void>;
   upsertAccount: (account: Account) => Promise<void>;
   removeAccount: (id: string) => Promise<void>;
   setActiveAccount: (id: string | null) => Promise<void>;
+  switchToKiroIde: (id: string) => Promise<SwitchResult | null>;
+  rollbackKiroIde: () => Promise<string | null>;
+  checkAutoSwitch: () => Promise<void>;
   refreshAccountUsage: (id: string) => Promise<void>;
   refreshAllAccounts: () => Promise<void>;
 }
@@ -26,8 +52,30 @@ interface AccountsState {
 export const useAccountsStore = create<AccountsState>((set, get) => ({
   accounts: [],
   activeAccountId: null,
+  autoSwitchEnabled: false,
+  autoSwitchThreshold: 5,
+  lastSwitchNotice: null,
+  logs: [],
   loading: false,
   error: null,
+
+  addLog: (level, message) =>
+    set((s) => ({
+      logs: [
+        { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, time: Date.now(), level, message },
+        ...s.logs.slice(0, 199),
+      ],
+    })),
+
+  clearLogs: () => set({ logs: [] }),
+
+  setAutoSwitch: async (enabled, threshold) => {
+    set((s) => ({
+      autoSwitchEnabled: enabled,
+      autoSwitchThreshold: threshold ?? s.autoSwitchThreshold,
+    }));
+    await get().saveVault();
+  },
 
   loadVault: async () => {
     set({ loading: true, error: null });
@@ -36,6 +84,8 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
       set({
         accounts: vault.accounts || [],
         activeAccountId: vault.activeAccountId || null,
+        autoSwitchEnabled: vault.settings?.autoSwitchEnabled ?? false,
+        autoSwitchThreshold: vault.settings?.autoSwitchThreshold ?? 5,
         loading: false,
       });
     } catch (err) {
@@ -47,7 +97,7 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
   },
 
   saveVault: async () => {
-    const { accounts, activeAccountId } = get();
+    const { accounts, activeAccountId, autoSwitchEnabled, autoSwitchThreshold } = get();
     const { language, theme, accentColor } = useSettingsStore.getState();
     const vault: AppVaultData = {
       version: 1,
@@ -59,8 +109,8 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
         accentColor,
         autoRefreshEnabled: true,
         autoRefreshIntervalSec: 300,
-        autoSwitchEnabled: false,
-        autoSwitchThreshold: 5,
+        autoSwitchEnabled,
+        autoSwitchThreshold,
         proxyEnabled: false,
         proxyPort: 8787,
       },
@@ -99,12 +149,89 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
     await get().saveVault();
   },
 
+  switchToKiroIde: async (id) => {
+    const target = get().accounts.find((a) => a.id === id);
+    if (!target) return null;
+    try {
+      const res = await invoke<SwitchResult>("switch_to_kiro_ide", {
+        account: target,
+        syncCli: true,
+      });
+      await get().upsertAccount(res.updatedAccount);
+      set({
+        activeAccountId: res.updatedAccount.id,
+        lastSwitchNotice: res.message,
+      });
+      await get().saveVault();
+      get().addLog(
+        res.kiroRunning ? "warn" : "info",
+        `[Switch] ${res.updatedAccount.email} (${res.updatedAccount.idp}) → ${res.message}`
+      );
+      return res;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      get().addLog("error", `[Switch] Hata: ${msg}`);
+      set({ lastSwitchNotice: msg });
+      return null;
+    }
+  },
+
+  rollbackKiroIde: async () => {
+    try {
+      const msg = await invoke<string>("rollback_kiro_ide");
+      set({ lastSwitchNotice: msg });
+      get().addLog("info", `[Rollback] ${msg}`);
+      return msg;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ lastSwitchNotice: msg });
+      get().addLog("error", `[Rollback] ${msg}`);
+      return null;
+    }
+  },
+
+  checkAutoSwitch: async () => {
+    const { autoSwitchEnabled, autoSwitchThreshold, activeAccountId, accounts } = get();
+    if (!autoSwitchEnabled || !activeAccountId) return;
+
+    const current = accounts.find((a) => a.id === activeAccountId);
+    if (!current) return;
+
+    const remaining = current.usage
+      ? Math.max(0, current.usage.limit - current.usage.current)
+      : 0;
+    const needsSwitch =
+      current.status === "exhausted" ||
+      current.status === "banned" ||
+      (current.usage && remaining <= autoSwitchThreshold);
+
+    if (!needsSwitch) return;
+
+    const candidates = accounts
+      .filter((a) => a.id !== current.id && a.status === "active")
+      .sort((a, b) => {
+        const remA = a.usage ? a.usage.limit - a.usage.current : 0;
+        const remB = b.usage ? b.usage.limit - b.usage.current : 0;
+        return remB - remA;
+      });
+
+    if (candidates.length > 0) {
+      get().addLog(
+        "warn",
+        `[Auto-Switch] ${current.email} (${current.idp}) kotası düşük (${remaining.toFixed(1)}). ${candidates[0].email} (${candidates[0].idp}) hesabına geçiliyor.`
+      );
+      await get().switchToKiroIde(candidates[0].id);
+    }
+  },
+
   refreshAccountUsage: async (id) => {
     const target = get().accounts.find((a) => a.id === id);
     if (!target) return;
     try {
       const updated = await invoke<Account>("check_account_usage", { account: target });
       await get().upsertAccount(updated);
+      get().addLog("info", `[Usage] ${updated.email} (${updated.idp}) güncellendi.`);
+      await get().checkAutoSwitch();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const next = get().accounts.map((a) =>
@@ -112,6 +239,7 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
       );
       set({ accounts: next });
       await get().saveVault();
+      get().addLog("error", `[Usage] ${target.email} (${target.idp}) hata: ${msg}`);
     }
   },
 

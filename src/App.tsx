@@ -3,6 +3,9 @@ import { Sidebar, type PageId } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { MatrixPage } from "@/pages/MatrixPage";
+import { AccountsPage } from "@/pages/AccountsPage";
+import { MachineIdPage } from "@/pages/MachineIdPage";
+import { LogsPage } from "@/pages/LogsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { SectionPlaceholder } from "@/pages/PlaceholderPages";
 import { AddAccountModal } from "@/components/accounts/AddAccountModal";
@@ -19,12 +22,20 @@ export function App() {
   const [modalEmail, setModalEmail] = useState<string>("");
 
   const { theme, accentColor } = useSettingsStore();
-  const { loadVault } = useAccountsStore();
+  const { loadVault, refreshAllAccounts } = useAccountsStore();
   const { t } = useTranslation();
 
   useEffect(() => {
     loadVault();
   }, [loadVault]);
+
+  // Arka planda 5 dakikada bir kota/token yenileme ve oto-geçiş kontrolü
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      refreshAllAccounts();
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [refreshAllAccounts]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -46,13 +57,7 @@ export function App() {
       case "matrix":
         return <MatrixPage onOpenAddForSlot={(p, email) => openAddModal(p, email || "")} />;
       case "accounts":
-        return (
-          <SectionPlaceholder
-            title={t.nav.accounts}
-            description="Tüm hesap listesi, filtreleme ve toplu işlemler"
-            stepHint="Adım 5 ile genişletilecek."
-          />
-        );
+        return <AccountsPage />;
       case "proxy":
         return (
           <SectionPlaceholder
@@ -62,21 +67,9 @@ export function App() {
           />
         );
       case "machineId":
-        return (
-          <SectionPlaceholder
-            title={t.nav.machineId}
-            description="Cihaz kimliği okuma, değiştirme ve yedekleme"
-            stepHint="Adım 6 ile aktif edilecek."
-          />
-        );
+        return <MachineIdPage />;
       case "logs":
-        return (
-          <SectionPlaceholder
-            title={t.nav.logs}
-            description="Hesap yenileme, geçiş ve proxy istek günlükleri"
-            stepHint="Adım 6 ve Adım 7 ile aktif edilecek."
-          />
-        );
+        return <LogsPage />;
       case "settings":
         return <SettingsPage />;
     }

@@ -1,4 +1,6 @@
 pub mod auth;
+pub mod kiro_ide;
+pub mod machine_id;
 pub mod models;
 pub mod storage;
 
@@ -18,6 +20,13 @@ pub fn run() {
             auth::poll_oidc_auth,
             auth::refresh_account_token,
             auth::check_account_usage,
+            kiro_ide::switch_to_kiro_ide,
+            kiro_ide::rollback_kiro_ide,
+            kiro_ide::check_kiro_running,
+            machine_id::generate_random_machine_id,
+            machine_id::get_machine_id_info,
+            machine_id::set_os_machine_id,
+            machine_id::restore_original_machine_id,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,4 +1,5 @@
-import { Mail, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Mail, Plus, RefreshCw, Search, Trash2, Zap } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui";
 import { SpotlightCard } from "@/components/eldora";
 import { useAccountsStore } from "@/stores/accounts";
@@ -11,10 +12,21 @@ interface MatrixPageProps {
 
 export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
   const { t } = useTranslation();
-  const { accounts, activeAccountId, refreshAccountUsage, removeAccount, setActiveAccount } =
-    useAccountsStore();
+  const {
+    accounts,
+    activeAccountId,
+    refreshAccountUsage,
+    refreshAllAccounts,
+    removeAccount,
+    switchToKiroIde,
+  } = useAccountsStore();
 
-  const groups = groupAccountsByEmail(accounts);
+  const [query, setQuery] = useState("");
+  const [refreshingAll, setRefreshingAll] = useState(false);
+
+  const groups = groupAccountsByEmail(accounts).filter((g) =>
+    g.email.toLowerCase().includes(query.trim().toLowerCase())
+  );
 
   const providers: Array<{ key: IdpType; label: string }> = [
     { key: "Google", label: t.providers.Google },
@@ -22,15 +34,47 @@ export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
     { key: "Github", label: t.providers.Github },
   ];
 
+  const handleRefreshAll = async () => {
+    setRefreshingAll(true);
+    try {
+      await refreshAllAccounts();
+    } finally {
+      setRefreshingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Mail className="h-4 w-4 text-[var(--accent-primary)]" />
-            <span>{t.nav.matrix} (1 Mail = 3 Hesap)</span>
-          </CardTitle>
-          <CardDescription>{t.wizard.subtitle}</CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-[var(--accent-primary)]" />
+              <span>{t.nav.matrix} (1 Mail = 3 Hesap)</span>
+            </CardTitle>
+            <CardDescription>{t.wizard.subtitle}</CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.common.search}
+                className="h-8 rounded-lg border border-input bg-background/70 pl-8 pr-3 text-xs outline-none focus:border-[var(--accent-primary)]"
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefreshAll}
+              disabled={refreshingAll || accounts.length === 0}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingAll ? "animate-spin" : ""}`} />
+              <span>Tümünü Yenile</span>
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {groups.length === 0 ? (
@@ -75,8 +119,18 @@ export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold">{p.label}</span>
                             {slot ? (
-                              <Badge variant={isActive ? "success" : "secondary"}>
-                                {isActive ? "Aktif" : t.status[slot.status]}
+                              <Badge
+                                variant={
+                                  isActive
+                                    ? "success"
+                                    : slot.status === "banned" || slot.status === "error"
+                                    ? "danger"
+                                    : slot.status === "exhausted"
+                                    ? "warning"
+                                    : "secondary"
+                                }
+                              >
+                                {isActive ? "Kiro'da Aktif" : t.status[slot.status]}
                               </Badge>
                             ) : (
                               <Badge variant="outline">Boş</Badge>
@@ -96,15 +150,17 @@ export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
                                   variant={isActive ? "accent" : "outline"}
                                   size="sm"
                                   className="flex-1 text-xs"
-                                  onClick={() => setActiveAccount(slot.id)}
+                                  onClick={() => switchToKiroIde(slot.id)}
                                 >
-                                  {isActive ? "Seçili" : "Seç"}
+                                  <Zap className="h-3 w-3" />
+                                  <span>{isActive ? "Aktif" : "Aktif Yap"}</span>
                                 </Button>
                                 <Button
                                   variant="outline"
                                   size="icon"
                                   className="h-8 w-8"
                                   onClick={() => refreshAccountUsage(slot.id)}
+                                  title={t.common.refresh}
                                 >
                                   <RefreshCw className="h-3.5 w-3.5" />
                                 </Button>
@@ -113,6 +169,7 @@ export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
                                   size="icon"
                                   className="h-8 w-8 text-rose-400"
                                   onClick={() => removeAccount(slot.id)}
+                                  title={t.common.delete}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </Button>
