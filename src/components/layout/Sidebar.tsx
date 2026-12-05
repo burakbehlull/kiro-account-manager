@@ -8,7 +8,6 @@ import {
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -57,9 +56,11 @@ export function Sidebar({
       {/* Brand Header */}
       <div className="flex h-14 items-center justify-between border-b border-border/60 px-3.5">
         <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-primary)] text-white shadow-[0_0_14px_var(--accent-glow)]">
-            <Sparkles className="h-4 w-4" />
-          </div>
+          <img
+            src="/icon.png"
+            alt="Kiro Manager"
+            className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-[0_0_14px_var(--accent-glow)]"
+          />
           {!collapsed && (
             <div className="truncate">
               <p className="text-sm font-semibold tracking-tight">Kiro Manager</p>
