@@ -57,8 +57,8 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $notesFile = "release_notes.md"
-          if (Test-Path "CHANGELOG.md") {
-            $content = Get-Content "CHANGELOG.md" -Raw
+          if (Test-Path "docs/CHANGELOG.md") {
+            $content = Get-Content "docs/CHANGELOG.md" -Raw
             $escaped = [regex]::Escape($tag)
             $pattern = "(?ms)^## \[$escaped\][^\r\n]*\r?\n(.*?)(?=\r?\n## \[|\z)"
             if ($content -match $pattern) {
