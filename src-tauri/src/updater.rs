@@ -12,6 +12,7 @@ pub struct UpdateCheckResult {
     pub current_version: String,
     pub latest_version: Option<String>,
     pub has_update: bool,
+    pub install_mode: String, // "msi" | "portable"
     pub release_url: String,
     pub download_url: Option<String>,
     pub release_notes: Option<String>,
@@ -51,9 +52,55 @@ pub fn is_newer_version(current: &str, latest: &str) -> bool {
     parse_semver(latest) > parse_semver(current)
 }
 
+fn detect_install_mode() -> &'static str {
+    if let Ok(exe_path) = std::env::current_exe() {
+        let lower = exe_path.to_string_lossy().to_lowercase();
+        if lower.contains("program files") || lower.contains(r"appdata\local\programs") {
+            return "msi";
+        }
+    }
+    "portable"
+}
+
+fn pick_matching_asset(assets: Vec<GitHubAsset>, install_mode: &str) -> Option<String> {
+    if install_mode == "msi" {
+        // Kurulu sürümde önce .msi, yoksa setup .exe
+        if let Some(msi) = assets
+            .iter()
+            .find(|a| a.name.to_lowercase().ends_with(".msi"))
+        {
+            return Some(msi.browser_download_url.clone());
+        }
+        if let Some(setup) = assets.iter().find(|a| {
+            let n = a.name.to_lowercase();
+            n.ends_with(".exe") && n.contains("setup")
+        }) {
+            return Some(setup.browser_download_url.clone());
+        }
+    } else {
+        // Portable sürümde setup olmayan .exe
+        if let Some(portable) = assets.iter().find(|a| {
+            let n = a.name.to_lowercase();
+            n.ends_with(".exe") && !n.contains("setup")
+        }) {
+            return Some(portable.browser_download_url.clone());
+        }
+    }
+
+    // Eşleşme yoksa ilk .exe veya .msi'ye düş
+    assets
+        .into_iter()
+        .find(|a| {
+            let n = a.name.to_lowercase();
+            n.ends_with(".exe") || n.ends_with(".msi")
+        })
+        .map(|a| a.browser_download_url)
+}
+
 #[tauri::command]
 pub async fn check_for_updates() -> UpdateCheckResult {
     let current = env!("CARGO_PKG_VERSION").to_string();
+    let install_mode = detect_install_mode().to_string();
 
     let client = match Client::builder()
         .timeout(std::time::Duration::from_secs(12))
@@ -65,6 +112,7 @@ pub async fn check_for_updates() -> UpdateCheckResult {
                 current_version: current,
                 latest_version: None,
                 has_update: false,
+                install_mode,
                 release_url: GITHUB_RELEASES_PAGE.to_string(),
                 download_url: None,
                 release_notes: None,
@@ -84,15 +132,14 @@ pub async fn check_for_updates() -> UpdateCheckResult {
         Ok(resp) if resp.status().is_success() => match resp.json::<GitHubRelease>().await {
             Ok(rel) => {
                 let has_update = is_newer_version(&current, &rel.tag_name);
-                let download_url = rel.assets.and_then(|list| {
-                    list.into_iter()
-                        .find(|a| a.name.to_lowercase().ends_with(".exe"))
-                        .map(|a| a.browser_download_url)
-                });
+                let download_url = rel
+                    .assets
+                    .and_then(|list| pick_matching_asset(list, &install_mode));
                 UpdateCheckResult {
                     current_version: current,
                     latest_version: Some(rel.tag_name),
                     has_update,
+                    install_mode,
                     release_url: rel
                         .html_url
                         .unwrap_or_else(|| GITHUB_RELEASES_PAGE.to_string()),
@@ -105,6 +152,7 @@ pub async fn check_for_updates() -> UpdateCheckResult {
                 current_version: current,
                 latest_version: None,
                 has_update: false,
+                install_mode,
                 release_url: GITHUB_RELEASES_PAGE.to_string(),
                 download_url: None,
                 release_notes: None,
@@ -115,6 +163,7 @@ pub async fn check_for_updates() -> UpdateCheckResult {
             current_version: current,
             latest_version: None,
             has_update: false,
+            install_mode,
             release_url: GITHUB_RELEASES_PAGE.to_string(),
             download_url: None,
             release_notes: None,
@@ -124,6 +173,7 @@ pub async fn check_for_updates() -> UpdateCheckResult {
             current_version: current,
             latest_version: None,
             has_update: false,
+            install_mode,
             release_url: GITHUB_RELEASES_PAGE.to_string(),
             download_url: None,
             release_notes: None,
@@ -142,5 +192,30 @@ mod tests {
         assert!(is_newer_version("0.0.1", "v0.1.0"));
         assert!(!is_newer_version("0.0.1", "v0.0.1"));
         assert!(!is_newer_version("0.1.0", "v0.0.9"));
+    }
+
+    #[test]
+    fn picks_msi_for_installed_and_exe_for_portable() {
+        let make_assets = || {
+            vec![
+                GitHubAsset {
+                    name: "kiro-account-manager.exe".to_string(),
+                    browser_download_url: "https://example.com/portable.exe".to_string(),
+                },
+                GitHubAsset {
+                    name: "KiroAccountManager_0.0.2_x64.msi".to_string(),
+                    browser_download_url: "https://example.com/app.msi".to_string(),
+                },
+            ]
+        };
+
+        assert_eq!(
+            pick_matching_asset(make_assets(), "msi").as_deref(),
+            Some("https://example.com/app.msi")
+        );
+        assert_eq!(
+            pick_matching_asset(make_assets(), "portable").as_deref(),
+            Some("https://example.com/portable.exe")
+        );
     }
 }

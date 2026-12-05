@@ -28,6 +28,7 @@ interface UpdateCheckResult {
   currentVersion: string;
   latestVersion: string | null;
   hasUpdate: boolean;
+  installMode: "msi" | "portable";
   releaseUrl: string;
   downloadUrl: string | null;
   releaseNotes: string | null;
@@ -57,6 +58,7 @@ export function DashboardPage({ onNavigateMatrix }: DashboardPageProps) {
         currentVersion: "0.0.1",
         latestVersion: null,
         hasUpdate: false,
+        installMode: "portable",
         releaseUrl: "https://github.com/burakbehlull/kiro-account-manager/releases/",
         downloadUrl: null,
         releaseNotes: null,
@@ -156,7 +158,7 @@ export function DashboardPage({ onNavigateMatrix }: DashboardPageProps) {
               className="h-8 px-4 text-xs"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Güncelle</span>
+              <span>Yeni Sürümü İndir</span>
             </ShimmerButton>
           )}
         </div>
