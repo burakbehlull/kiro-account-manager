@@ -50,6 +50,28 @@ jobs:
           $cargo = $cargo -replace '(?m)^version = ".*"', "version = `"$ver`""
           Set-Content src-tauri/Cargo.toml $cargo -Encoding UTF8
 
+      - name: Extract release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: notes
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $notesFile = "release_notes.md"
+          if (Test-Path "CHANGELOG.md") {
+            $content = Get-Content "CHANGELOG.md" -Raw
+            $escaped = [regex]::Escape($tag)
+            $pattern = "(?ms)^## \[$escaped\][^\r\n]*\r?\n(.*?)(?=\r?\n## \[|\z)"
+            if ($content -match $pattern) {
+              $body = $matches[1].Trim()
+              if ($body) {
+                Set-Content -Path $notesFile -Value $body -Encoding UTF8
+                "has_notes=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+                exit 0
+              }
+            }
+          }
+          "has_notes=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Install frontend dependencies
         run: npm ci
 
@@ -61,8 +83,18 @@ jobs:
       - name: Build Tauri Windows (.exe & .msi)
         run: npm run tauri build -- --bundles msi
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release (with CHANGELOG notes)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Kiro Account Manager ${{ github.ref_name }}
+          body_path: release_notes.md
+          files: |
+            src-tauri/target/release/kiro-account-manager.exe
+            src-tauri/target/release/bundle/msi/*.msi
+
+      - name: Publish GitHub Release (auto-generated notes fallback)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
         with:
           name: Kiro Account Manager ${{ github.ref_name }}
