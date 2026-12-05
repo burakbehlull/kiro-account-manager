@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { Sidebar, type PageId } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { MatrixPage } from "@/pages/MatrixPage";
 import { AccountsPage } from "@/pages/AccountsPage";
+import { ProxyPage } from "@/pages/ProxyPage";
 import { MachineIdPage } from "@/pages/MachineIdPage";
 import { LogsPage } from "@/pages/LogsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
-import { SectionPlaceholder } from "@/pages/PlaceholderPages";
 import { AddAccountModal } from "@/components/accounts/AddAccountModal";
 import { ACCENT_PRESETS, useSettingsStore } from "@/stores/settings";
 import { useAccountsStore } from "@/stores/accounts";
-import { useTranslation } from "@/hooks/useTranslation";
 import type { IdpType } from "@/types/account";
 
 export function App() {
@@ -22,8 +23,13 @@ export function App() {
   const [modalEmail, setModalEmail] = useState<string>("");
 
   const { theme, accentColor } = useSettingsStore();
-  const { loadVault, refreshAllAccounts } = useAccountsStore();
-  const { t } = useTranslation();
+  const {
+    accounts,
+    activeAccountId,
+    loadVault,
+    refreshAllAccounts,
+    switchToKiroIde,
+  } = useAccountsStore();
 
   useEffect(() => {
     loadVault();
@@ -36,6 +42,32 @@ export function App() {
     }, 5 * 60 * 1000);
     return () => window.clearInterval(timer);
   }, [refreshAllAccounts]);
+
+  // Sistem tepsisi tooltip güncellemesi
+  useEffect(() => {
+    const active = accounts.find((a) => a.id === activeAccountId);
+    const text = active
+      ? `Kiro Manager • ${active.email} (${active.idp})`
+      : "Kiro Account Manager";
+    invoke("update_tray_tooltip", { text }).catch(() => {});
+  }, [accounts, activeAccountId]);
+
+  // Sistem tepsisinden "Sıradaki Hesaba Geç" olayı
+  useEffect(() => {
+    const unlistenPromise = listen("tray-switch-next", () => {
+      const state = useAccountsStore.getState();
+      const activeList = state.accounts.filter((a) => a.status === "active");
+      if (activeList.length === 0) return;
+      const idx = activeList.findIndex((a) => a.id === state.activeAccountId);
+      const next = activeList[(idx + 1) % activeList.length];
+      if (next) {
+        switchToKiroIde(next.id);
+      }
+    });
+    return () => {
+      unlistenPromise.then((unlisten) => unlisten());
+    };
+  }, [switchToKiroIde]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -59,13 +91,7 @@ export function App() {
       case "accounts":
         return <AccountsPage />;
       case "proxy":
-        return (
-          <SectionPlaceholder
-            title={t.nav.proxy}
-            description="OpenAI ve Claude uyumlu Rust Axum Reverse Proxy"
-            stepHint="Adım 7 ile aktif edilecek."
-          />
-        );
+        return <ProxyPage />;
       case "machineId":
         return <MachineIdPage />;
       case "logs":

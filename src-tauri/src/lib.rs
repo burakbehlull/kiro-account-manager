@@ -2,13 +2,20 @@ pub mod auth;
 pub mod kiro_ide;
 pub mod machine_id;
 pub mod models;
+pub mod proxy;
 pub mod storage;
+pub mod tray;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(auth::AuthSessionState::default())
+        .manage(proxy::server::ProxyStateHandle::default())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let _ = tray::setup_tray(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             storage::load_vault,
             storage::save_vault,
@@ -27,6 +34,11 @@ pub fn run() {
             machine_id::get_machine_id_info,
             machine_id::set_os_machine_id,
             machine_id::restore_original_machine_id,
+            proxy::server::start_proxy,
+            proxy::server::stop_proxy,
+            proxy::server::get_proxy_status,
+            proxy::server::update_proxy_pool,
+            tray::update_tray_tooltip,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
