@@ -36,6 +36,15 @@ export function App() {
     loadVault();
   }, [loadVault]);
 
+  // Uygulama genelinde sağ tık bağlam menüsünü kapat
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+    document.addEventListener("contextmenu", handleContextMenu);
+    return () => document.removeEventListener("contextmenu", handleContextMenu);
+  }, []);
+
   // Arka planda 5 dakikada bir kota/token yenileme ve oto-geçiş kontrolü
   useEffect(() => {
     const timer = window.setInterval(() => {

@@ -1,4 +1,4 @@
-# Kiro Account Manager (Tauri v2)
+# Kiro Account Manager
 
 **English** | [Türkçe Döküman](docs/README_TR.md)
 

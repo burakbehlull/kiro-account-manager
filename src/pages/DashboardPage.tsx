@@ -1,6 +1,19 @@
-import { ArrowRightLeft, Calendar, Mail, RotateCcw, ShieldCheck, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  ArrowRightLeft,
+  Calendar,
+  CheckCircle2,
+  Download,
+  Mail,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Zap,
+} from "lucide-react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui";
-import { BorderBeam, NumberTicker } from "@/components/magic";
+import { BorderBeam, NumberTicker, ShimmerButton } from "@/components/magic";
 import { SpotlightCard } from "@/components/eldora";
 import { CircularGauge, SharkPill } from "@/components/21st";
 import { useAccountsStore } from "@/stores/accounts";
@@ -9,6 +22,16 @@ import { groupAccountsByEmail } from "@/types/account";
 
 interface DashboardPageProps {
   onNavigateMatrix: () => void;
+}
+
+interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  releaseNotes: string | null;
+  error: string | null;
 }
 
 export function DashboardPage({ onNavigateMatrix }: DashboardPageProps) {
@@ -20,6 +43,33 @@ export function DashboardPage({ onNavigateMatrix }: DashboardPageProps) {
     switchToKiroIde,
     rollbackKiroIde,
   } = useAccountsStore();
+
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const checkUpdates = async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await invoke<UpdateCheckResult>("check_for_updates");
+      setUpdateInfo(res);
+    } catch {
+      setUpdateInfo({
+        currentVersion: "0.0.1",
+        latestVersion: null,
+        hasUpdate: false,
+        releaseUrl: "https://github.com/burakbehlull/kiro-account-manager/releases/",
+        downloadUrl: null,
+        releaseNotes: null,
+        error: null,
+      });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  useEffect(() => {
+    checkUpdates();
+  }, []);
 
   const groups = groupAccountsByEmail(accounts);
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || null;
@@ -53,6 +103,64 @@ export function DashboardPage({ onNavigateMatrix }: DashboardPageProps) {
           </Button>
         </div>
       )}
+
+      {/* Update Status Box */}
+      <SpotlightCard className="relative flex flex-wrap items-center justify-between gap-4 py-3.5">
+        {updateInfo?.hasUpdate && <BorderBeam size={140} duration={8} />}
+        <div className="flex items-center gap-3">
+          {updateInfo?.hasUpdate ? (
+            <div className="rounded-lg bg-amber-500/15 p-2 text-amber-400">
+              <Download className="h-4 w-4" />
+            </div>
+          ) : (
+            <div className="rounded-lg bg-emerald-500/15 p-2 text-emerald-400">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
+          )}
+          <div>
+            {updateInfo?.hasUpdate ? (
+              <>
+                <p className="text-sm font-semibold text-amber-400">
+                  Güncelleme var ({updateInfo.latestVersion})
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Mevcut sürüm: v{updateInfo.currentVersion} → Yeni sürüm hazır
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold">
+                  Güncel sürüm v{updateInfo?.currentVersion || "0.0.1"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  GitHub Releases üzerinden otomatik kontrol ediliyor
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={checkUpdates}
+            disabled={checkingUpdate}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`} />
+            <span>Kontrol Et</span>
+          </Button>
+          {updateInfo?.hasUpdate && (
+            <ShimmerButton
+              onClick={() => openUrl(updateInfo.downloadUrl || updateInfo.releaseUrl)}
+              className="h-8 px-4 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Güncelle</span>
+            </ShimmerButton>
+          )}
+        </div>
+      </SpotlightCard>
 
       {/* Top KPI Row */}
       <div className="grid gap-4 md:grid-cols-3">

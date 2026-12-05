@@ -5,6 +5,7 @@ pub mod models;
 pub mod proxy;
 pub mod storage;
 pub mod tray;
+pub mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -39,6 +40,7 @@ pub fn run() {
             proxy::server::get_proxy_status,
             proxy::server::update_proxy_pool,
             tray::update_tray_tooltip,
+            updater::check_for_updates,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
