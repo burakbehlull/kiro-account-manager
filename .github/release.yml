@@ -1,0 +1,13 @@
+changelog:
+  categories:
+    - title: "✨ Yenilikler / Features"
+      labels:
+        - enhancement
+        - feature
+    - title: "🐛 Hata Düzeltmeleri / Bug Fixes"
+      labels:
+        - bug
+        - fix
+    - title: "🛠️ Diğer Değişiklikler / Other Changes"
+      labels:
+        - "*"
