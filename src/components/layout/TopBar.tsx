@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Moon, Sun, Plus, Languages, Minus, Square, Copy, X } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -18,8 +19,28 @@ export function TopBar({ currentPage, onOpenAddWizard, onMaximizedChange }: TopB
   const { t, language, setLanguage } = useTranslation();
   const { theme, setTheme } = useSettingsStore();
   const [maximized, setMaximized] = useState(false);
+  const [kiroRunning, setKiroRunning] = useState<boolean | null>(null);
 
   const pageTitle = t.nav[currentPage];
+
+  useEffect(() => {
+    let active = true;
+    const checkKiro = () => {
+      invoke<boolean>("check_kiro_running")
+        .then((running) => {
+          if (active) setKiroRunning(running);
+        })
+        .catch(() => {
+          if (active) setKiroRunning(false);
+        });
+    };
+    checkKiro();
+    const timer = window.setInterval(checkKiro, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const win = getCurrentWindow();
@@ -58,9 +79,18 @@ export function TopBar({ currentPage, onOpenAddWizard, onMaximizedChange }: TopB
         <h1 data-tauri-drag-region className="text-base font-semibold tracking-tight">
           {pageTitle}
         </h1>
-        <SharkPill dotColor="emerald" pulse>
+        <SharkPill
+          dotColor={kiroRunning === true ? "emerald" : kiroRunning === false ? "rose" : "amber"}
+          pulse={kiroRunning === true}
+        >
           <span className="text-muted-foreground">Kiro IDE:</span>
-          <span>Hazır</span>
+          <span>
+            {kiroRunning === null
+              ? "Kontrol ediliyor..."
+              : kiroRunning
+              ? "Açık"
+              : "Kapalı"}
+          </span>
         </SharkPill>
       </div>
 

@@ -44,8 +44,11 @@ fn sso_cache_dir() -> Result<PathBuf, String> {
 fn is_kiro_ide_running() -> bool {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
         if let Ok(output) = Command::new("tasklist")
             .args(["/FI", "IMAGENAME eq Kiro.exe", "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
         {
             let text = String::from_utf8_lossy(&output.stdout).to_lowercase();
