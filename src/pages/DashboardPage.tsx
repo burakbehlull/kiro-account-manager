@@ -41,6 +41,8 @@ export function DashboardPage({ onNavigateMatrix }: DashboardPageProps) {
     accounts,
     activeAccountId,
     lastSwitchNotice,
+    refreshingAll,
+    refreshAllAccounts,
     switchToKiroIde,
     rollbackKiroIde,
   } = useAccountsStore();
@@ -170,12 +172,24 @@ export function DashboardPage({ onNavigateMatrix }: DashboardPageProps) {
           <BorderBeam size={160} duration={12} />
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-muted-foreground">{t.dashboard.totalCredits}</p>
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-medium text-muted-foreground">{t.dashboard.totalCredits}</p>
+                <button
+                  onClick={() => refreshAllAccounts()}
+                  disabled={refreshingAll || accounts.length === 0}
+                  title="Tüm hesapların kredi toplamını yenile"
+                  className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-40"
+                >
+                  <RefreshCw className={`h-3 w-3 ${refreshingAll ? "animate-spin text-[var(--accent-primary)]" : ""}`} />
+                </button>
+              </div>
               <p className="mt-2 text-3xl font-bold">
                 <NumberTicker value={totalRemaining} decimals={1} />
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Kullanılan: {totalUsed.toFixed(1)} / {totalLimit.toFixed(0)}
+                {refreshingAll
+                  ? "Hesaplar sorgulanıyor..."
+                  : `Kullanılan: ${totalUsed.toFixed(1)} / ${totalLimit.toFixed(0)}`}
               </p>
             </div>
             <CircularGauge

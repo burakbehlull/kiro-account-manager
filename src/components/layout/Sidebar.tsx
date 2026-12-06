@@ -64,7 +64,7 @@ export function Sidebar({
           {!collapsed && (
             <div className="truncate">
               <p className="text-sm font-semibold tracking-tight">Kiro Manager</p>
-              <p className="text-[10px] text-muted-foreground">Tauri v2 • Multi-IdP</p>
+              <p className="text-[10px] text-muted-foreground">@burakbehlull</p>
             </div>
           )}
         </div>

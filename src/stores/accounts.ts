@@ -32,6 +32,7 @@ interface AccountsState {
   lastSwitchNotice: string | null;
   logs: AppLogEntry[];
   loading: boolean;
+  refreshingAll: boolean;
   error: string | null;
 
   addLog: (level: AppLogEntry["level"], message: string) => void;
@@ -57,6 +58,7 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
   lastSwitchNotice: null,
   logs: [],
   loading: false,
+  refreshingAll: false,
   error: null,
 
   addLog: (level, message) =>
@@ -245,8 +247,12 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
 
   refreshAllAccounts: async () => {
     const list = get().accounts;
-    for (const acc of list) {
-      await get().refreshAccountUsage(acc.id);
+    if (get().refreshingAll || list.length === 0) return;
+    set({ refreshingAll: true });
+    try {
+      await Promise.allSettled(list.map((acc) => get().refreshAccountUsage(acc.id)));
+    } finally {
+      set({ refreshingAll: false });
     }
   },
 }));

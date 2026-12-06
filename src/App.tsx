@@ -33,8 +33,10 @@ export function App() {
   } = useAccountsStore();
 
   useEffect(() => {
-    loadVault();
-  }, [loadVault]);
+    loadVault().then(() => {
+      refreshAllAccounts();
+    });
+  }, [loadVault, refreshAllAccounts]);
 
   // Uygulama genelinde sağ tık bağlam menüsünü kapat
   useEffect(() => {
