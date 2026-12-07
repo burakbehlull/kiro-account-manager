@@ -24,6 +24,7 @@ pub fn run() {
             storage::import_encrypted_vault,
             auth::start_social_auth,
             auth::complete_social_auth,
+            auth::cancel_social_auth,
             auth::start_oidc_auth,
             auth::poll_oidc_auth,
             auth::refresh_account_token,

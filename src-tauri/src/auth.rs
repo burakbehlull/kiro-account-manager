@@ -5,7 +5,10 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 use uuid::Uuid;
 
 use crate::models::account::{
@@ -48,6 +51,8 @@ pub struct PendingOidcAuth {
 pub struct AuthSessionState {
     pub social: Mutex<Option<PendingSocialAuth>>,
     pub oidc: Mutex<Option<PendingOidcAuth>>,
+    pub protocol_backup: Mutex<Option<Option<String>>>,
+    pub social_shutdown: Mutex<Option<oneshot::Sender<()>>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -110,10 +115,86 @@ fn http_client() -> Result<Client, String> {
         .map_err(|e| format!("HTTP istemci hatası: {}", e))
 }
 
-/// Adım 4.1, 4.2, 4.4: Gmail (Google) veya GitHub için PKCE giriş URL'si üretir.
+#[cfg(windows)]
+fn backup_and_set_kiro_protocol(port: u16) -> Option<String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let port_file = std::env::temp_dir().join("kiro_mgr_oauth_port.txt");
+    let _ = std::fs::write(&port_file, port.to_string());
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let existing = hkcu
+        .open_subkey_with_flags(r"Software\Classes\kiro\shell\open\command", KEY_READ)
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("").ok());
+
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Ok((kiro_key, _)) = hkcu.create_subkey(r"Software\Classes\kiro") {
+            let _ = kiro_key.set_value("", &"URL:Kiro Protocol");
+            let _ = kiro_key.set_value("URL Protocol", &"");
+        }
+        if let Ok((cmd_key, _)) = hkcu.create_subkey(r"Software\Classes\kiro\shell\open\command") {
+            let cmd_val = format!("\"{}\" --oauth-callback \"%1\"", exe_path.display());
+            let _ = cmd_key.set_value("", &cmd_val);
+        }
+    }
+
+    existing
+}
+
+#[cfg(not(windows))]
+fn backup_and_set_kiro_protocol(port: u16) -> Option<String> {
+    let port_file = std::env::temp_dir().join("kiro_mgr_oauth_port.txt");
+    let _ = std::fs::write(&port_file, port.to_string());
+    None
+}
+
+#[cfg(windows)]
+fn restore_kiro_protocol(backup: Option<String>) {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let _ = std::fs::remove_file(std::env::temp_dir().join("kiro_mgr_oauth_port.txt"));
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+
+    match backup {
+        Some(orig) => {
+            if let Ok((cmd_key, _)) =
+                hkcu.create_subkey(r"Software\Classes\kiro\shell\open\command")
+            {
+                let _ = cmd_key.set_value("", &orig);
+            }
+        }
+        None => {
+            let _ = hkcu.delete_subkey_all(r"Software\Classes\kiro");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn restore_kiro_protocol(_backup: Option<String>) {
+    let _ = std::fs::remove_file(std::env::temp_dir().join("kiro_mgr_oauth_port.txt"));
+}
+
+fn cleanup_social_hook(auth_state: &AuthSessionState) {
+    if let Ok(mut tx_guard) = auth_state.social_shutdown.lock() {
+        if let Some(tx) = tx_guard.take() {
+            let _ = tx.send(());
+        }
+    }
+    if let Ok(mut bak_guard) = auth_state.protocol_backup.lock() {
+        if let Some(backup) = bak_guard.take() {
+            restore_kiro_protocol(backup);
+        }
+    }
+}
+
+/// Adım 4.1, 4.2, 4.4: Gmail (Google) veya GitHub için PKCE giriş URL'si üretir ve geçici `kiro://` yakalayıcı başlatır.
 #[tauri::command]
-pub fn start_social_auth(
-    auth_state: State<AuthSessionState>,
+pub async fn start_social_auth(
+    app: AppHandle,
+    auth_state: State<'_, AuthSessionState>,
     provider: IdpType,
     expected_email: Option<String>,
 ) -> Result<SocialAuthStartResult, String> {
@@ -122,6 +203,8 @@ pub fn start_social_auth(
         IdpType::Github => "Github",
         _ => return Err("Sosyal giriş yalnızca Google ve Github destekler".to_string()),
     };
+
+    cleanup_social_hook(&auth_state);
 
     let (code_verifier, code_challenge, state) = generate_pkce_pair();
     let auth_url = format!(
@@ -133,19 +216,77 @@ pub fn start_social_auth(
         state
     );
 
-    let mut guard = auth_state.social.lock().map_err(|e| e.to_string())?;
-    *guard = Some(PendingSocialAuth {
+    let pending = PendingSocialAuth {
         provider,
         code_verifier,
         state: state.clone(),
         expected_email,
-    });
+    };
+
+    {
+        let mut guard = auth_state.social.lock().map_err(|e| e.to_string())?;
+        *guard = Some(pending.clone());
+    }
+
+    // Geçici kiro:// yakalayıcı sunucusunu başlat
+    if let Ok(listener) = TcpListener::bind("127.0.0.1:0").await {
+        if let Ok(addr) = listener.local_addr() {
+            let backup = backup_and_set_kiro_protocol(addr.port());
+            if let Ok(mut bak_guard) = auth_state.protocol_backup.lock() {
+                *bak_guard = Some(backup);
+            }
+            let (tx, mut rx) = oneshot::channel::<()>();
+            if let Ok(mut tx_guard) = auth_state.social_shutdown.lock() {
+                *tx_guard = Some(tx);
+            }
+
+            let app_handle = app.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = &mut rx => {}
+                    accept_res = listener.accept() => {
+                        if let Ok((mut socket, _)) = accept_res {
+                            let mut buf = vec![0u8; 8192];
+                            if let Ok(n) = socket.read(&mut buf).await {
+                                let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+                                let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK").await;
+                                let body = raw.split("\r\n\r\n").nth(1).unwrap_or("").trim().to_string();
+                                if !body.is_empty() {
+                                    let st = app_handle.state::<AuthSessionState>();
+                                    cleanup_social_hook(&st);
+                                    if let Ok(mut s_guard) = st.social.lock() {
+                                        *s_guard = None;
+                                    }
+                                    match exchange_social_token(&pending, &body).await {
+                                        Ok(account) => {
+                                            let _ = app_handle.emit("social-auth-completed", account);
+                                        }
+                                        Err(err) => {
+                                            let _ = app_handle.emit("social-auth-error", err);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    }
 
     Ok(SocialAuthStartResult {
         auth_url,
         state,
         redirect_uri: KIRO_REDIRECT_URI.to_string(),
     })
+}
+
+#[tauri::command]
+pub fn cancel_social_auth(auth_state: State<AuthSessionState>) {
+    cleanup_social_hook(&auth_state);
+    if let Ok(mut guard) = auth_state.social.lock() {
+        *guard = None;
+    }
 }
 
 fn urlencoding_encode(input: &str) -> String {
@@ -194,20 +335,11 @@ struct SocialTokenResponse {
     expires_in: Option<i64>,
 }
 
-/// Callback URL (`kiro://...`) veya doğrudan `code` ile token değişimi yapıp hesabı döndürür.
-#[tauri::command]
-pub async fn complete_social_auth(
-    auth_state: State<'_, AuthSessionState>,
-    callback_input: String,
+async fn exchange_social_token(
+    pending: &PendingSocialAuth,
+    callback_input: &str,
 ) -> Result<Account, String> {
-    let pending = {
-        let guard = auth_state.social.lock().map_err(|e| e.to_string())?;
-        guard
-            .clone()
-            .ok_or_else(|| "Aktif bir sosyal giriş oturumu bulunamadı".to_string())?
-    };
-
-    let (code, returned_state) = extract_code_and_state(&callback_input)?;
+    let (code, returned_state) = extract_code_and_state(callback_input)?;
     if let Some(st) = returned_state {
         if st != pending.state {
             return Err("OAuth state uyuşmazlığı: güvenlik nedeniyle işlem iptal edildi".to_string());
@@ -236,16 +368,12 @@ pub async fn complete_social_auth(
         .await
         .map_err(|e| format!("Token yanıtı ayrıştırılamadı: {}", e))?;
 
-    if let Ok(mut guard) = auth_state.social.lock() {
-        *guard = None;
-    }
-
     let expires_in = token_data.expires_in.unwrap_or(3600);
     let now = now_ms();
 
     let mut account = Account {
         id: Uuid::new_v4().to_string(),
-        email: pending.expected_email.unwrap_or_default(),
+        email: pending.expected_email.clone().unwrap_or_default(),
         idp: pending.provider.clone(),
         user_id: None,
         status: AccountStatus::Active,
@@ -258,7 +386,7 @@ pub async fn complete_social_auth(
             region: Some("us-east-1".to_string()),
             start_url: None,
             auth_method: "social".to_string(),
-            provider: pending.provider,
+            provider: pending.provider.clone(),
             profile_arn: token_data.profile_arn,
         },
         usage: None,
@@ -290,6 +418,27 @@ pub async fn complete_social_auth(
     }
 
     Ok(account)
+}
+
+/// Callback URL (`kiro://...`) veya doğrudan `code` ile token değişimi yapıp hesabı döndürür.
+#[tauri::command]
+pub async fn complete_social_auth(
+    auth_state: State<'_, AuthSessionState>,
+    callback_input: String,
+) -> Result<Account, String> {
+    let pending = {
+        let guard = auth_state.social.lock().map_err(|e| e.to_string())?;
+        guard
+            .clone()
+            .ok_or_else(|| "Aktif bir sosyal giriş oturumu bulunamadı".to_string())?
+    };
+
+    cleanup_social_hook(&auth_state);
+    if let Ok(mut guard) = auth_state.social.lock() {
+        *guard = None;
+    }
+
+    exchange_social_token(&pending, &callback_input).await
 }
 
 #[derive(Deserialize)]

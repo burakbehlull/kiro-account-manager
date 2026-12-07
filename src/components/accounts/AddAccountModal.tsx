@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   CheckCircle2,
@@ -84,12 +85,24 @@ export function AddAccountModal({
   }, [initialProvider, initialEmail, open]);
 
   useEffect(() => {
+    if (!open) return;
+
+    const unlistenOk = listen<Account>("social-auth-completed", async (event) => {
+      await handleSuccess(event.payload);
+    });
+    const unlistenErr = listen<string>("social-auth-error", (event) => {
+      setError(event.payload || "Sosyal giriş başarısız oldu");
+      setLoading(false);
+    });
+
     return () => {
+      unlistenOk.then((fn) => fn());
+      unlistenErr.then((fn) => fn());
       if (pollTimerRef.current) {
         window.clearInterval(pollTimerRef.current);
       }
     };
-  }, []);
+  }, [open, mode, wizardStep, completedSlots, activeProvider]);
 
   if (!open) return null;
 
@@ -98,6 +111,7 @@ export function AddAccountModal({
       window.clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
+    invoke("cancel_social_auth").catch(() => {});
     setSocialAuthUrl(null);
     setCallbackInput("");
     setOidcData(null);
@@ -370,12 +384,18 @@ export function AddAccountModal({
             </div>
           )}
 
-          {/* Social OAuth Callback Input */}
+          {/* Social OAuth Auto-Capture Waiting + Fallback */}
           {socialAuthUrl && (
             <div className="space-y-3 rounded-xl border border-border/70 bg-background/60 p-4">
-              <p className="text-xs text-muted-foreground">
-                Tarayıcıda girişi tamamladıktan sonra yönlendirilen <code className="text-foreground">kiro://...</code>{" "}
-                adresini veya <code className="text-foreground">code</code> parametresini aşağıya yapıştırın:
+              <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]" />
+                <span>
+                  Tarayıcıda giriş yapıp &quot;Aç&quot; dediğinizde oturum otomatik olarak yakalanacaktır...
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Otomatik yakalanmazsa yönlendirilen <code className="text-foreground">kiro://...</code> adresini
+                veya <code className="text-foreground">code</code> parametresini aşağıya yapıştırabilirsiniz:
               </p>
               <input
                 type="text"
