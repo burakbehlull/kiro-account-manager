@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Mail, Plus, RefreshCw, Search, Trash2, Zap } from "lucide-react";
+import { Download, Mail, Plus, RefreshCw, Search, Trash2, Zap } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui";
 import { SpotlightCard } from "@/components/eldora";
 import { useAccountsStore } from "@/stores/accounts";
@@ -17,12 +17,15 @@ export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
     activeAccountId,
     refreshAccountUsage,
     refreshAllAccounts,
+    importFromKiroIde,
     removeAccount,
     switchToKiroIde,
   } = useAccountsStore();
 
   const [query, setQuery] = useState("");
   const [refreshingAll, setRefreshingAll] = useState(false);
+  const [importingIde, setImportingIde] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const groups = groupAccountsByEmail(accounts).filter((g) =>
     g.email.toLowerCase().includes(query.trim().toLowerCase())
@@ -66,6 +69,25 @@ export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
               />
             </div>
             <Button
+              variant="accent"
+              size="sm"
+              disabled={importingIde}
+              onClick={async () => {
+                setImportingIde(true);
+                setImportError(null);
+                try {
+                  await importFromKiroIde();
+                } catch (e) {
+                  setImportError(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setImportingIde(false);
+                }
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{importingIde ? "Alınıyor..." : "Kiro IDE'den Al"}</span>
+            </Button>
+            <Button
               variant="outline"
               size="sm"
               onClick={handleRefreshAll}
@@ -77,6 +99,11 @@ export function MatrixPage({ onOpenAddForSlot }: MatrixPageProps) {
           </div>
         </CardHeader>
         <CardContent>
+          {importError && (
+            <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-400">
+              {importError}
+            </div>
+          )}
           {groups.length === 0 ? (
             <div className="grid gap-4 md:grid-cols-3">
               {providers.map((p) => (

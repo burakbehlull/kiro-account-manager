@@ -45,6 +45,7 @@ interface AccountsState {
   setActiveAccount: (id: string | null) => Promise<void>;
   switchToKiroIde: (id: string) => Promise<SwitchResult | null>;
   rollbackKiroIde: () => Promise<string | null>;
+  importFromKiroIde: () => Promise<Account>;
   checkAutoSwitch: () => Promise<void>;
   refreshAccountUsage: (id: string) => Promise<void>;
   refreshAllAccounts: () => Promise<void>;
@@ -190,6 +191,16 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
       get().addLog("error", `[Rollback] ${msg}`);
       return null;
     }
+  },
+
+  importFromKiroIde: async () => {
+    const imported = await invoke<Account>("import_from_kiro_ide");
+    await get().upsertAccount(imported);
+    get().addLog(
+      "info",
+      `[Import] Kiro IDE'den aktarıldı: ${imported.email || imported.id} (${imported.idp})`
+    );
+    return imported;
   },
 
   checkAutoSwitch: async () => {

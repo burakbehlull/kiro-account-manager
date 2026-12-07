@@ -1,11 +1,13 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
 
-use crate::auth::refresh_account_token;
-use crate::models::account::{Account, IdpType};
+use crate::auth::{check_account_usage, refresh_account_token};
+use crate::models::account::{Account, AccountCredentials, AccountStatus, IdpType};
 
 const DEFAULT_BUILDER_START_URL: &str = "https://view.awsapps.com/start";
 const SOCIAL_PROFILE_ARN: &str = "arn:aws:codewhisperer:us-east-1:699475941385:profile/EHGA3GRVQMUK";
@@ -330,6 +332,117 @@ pub fn rollback_kiro_ide() -> Result<String, String> {
 #[tauri::command]
 pub fn check_kiro_running() -> bool {
     is_kiro_ide_running()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KiroTokenFile {
+    access_token: Option<String>,
+    refresh_token: Option<String>,
+    profile_arn: Option<String>,
+    auth_method: Option<String>,
+    provider: Option<String>,
+    region: Option<String>,
+    client_id_hash: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KiroClientRegFile {
+    client_id: Option<String>,
+    client_secret: Option<String>,
+}
+
+/// Kiro IDE'nin yerel oturum dosyasından (~/.aws/sso/cache/kiro-auth-token.json) aktif hesabı okur ve doğrular.
+#[tauri::command]
+pub async fn import_from_kiro_ide() -> Result<Account, String> {
+    let cache_dir = sso_cache_dir()?;
+    let token_path = cache_dir.join("kiro-auth-token.json");
+    if !token_path.exists() {
+        return Err("kiro-auth-token.json bulunamadı. Lütfen önce Kiro IDE'de giriş yapın.".to_string());
+    }
+
+    let raw = fs::read_to_string(&token_path)
+        .map_err(|e| format!("kiro-auth-token.json okunamadı: {}", e))?;
+    let token_file: KiroTokenFile =
+        serde_json::from_str(&raw).map_err(|e| format!("Token dosyası ayrıştırılamadı: {}", e))?;
+
+    let access_token = token_file.access_token.unwrap_or_default();
+    let refresh_token = token_file.refresh_token.unwrap_or_default();
+    if access_token.is_empty() && refresh_token.is_empty() {
+        return Err("Kiro IDE oturumunda geçerli token bulunamadı.".to_string());
+    }
+
+    let provider_str = token_file.provider.unwrap_or_else(|| "BuilderId".to_string());
+    let idp = match provider_str.to_lowercase().as_str() {
+        "google" => IdpType::Google,
+        "github" => IdpType::Github,
+        "enterprise" | "awsidc" => IdpType::AWSIdC,
+        _ => IdpType::BuilderId,
+    };
+
+    let is_social = token_file.auth_method.as_deref() == Some("social")
+        || matches!(idp, IdpType::Google | IdpType::Github);
+    let auth_method = if is_social {
+        "social".to_string()
+    } else {
+        "IdC".to_string()
+    };
+
+    let mut client_id = None;
+    let mut client_secret = None;
+    if !is_social {
+        if let Some(hash) = &token_file.client_id_hash {
+            let reg_path = cache_dir.join(format!("{}.json", hash));
+            if reg_path.exists() {
+                if let Ok(reg_raw) = fs::read_to_string(&reg_path) {
+                    if let Ok(reg) = serde_json::from_str::<KiroClientRegFile>(&reg_raw) {
+                        client_id = reg.client_id;
+                        client_secret = reg.client_secret;
+                    }
+                }
+            }
+        }
+    }
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+
+    let account = Account {
+        id: Uuid::new_v4().to_string(),
+        email: String::new(),
+        idp: idp.clone(),
+        user_id: None,
+        status: AccountStatus::Active,
+        credentials: AccountCredentials {
+            access_token,
+            refresh_token,
+            expires_at: now + 300 * 1000, // check_account_usage gerekirse yeniler
+            client_id,
+            client_secret,
+            region: Some(token_file.region.unwrap_or_else(|| "us-east-1".to_string())),
+            start_url: if is_social {
+                None
+            } else {
+                Some(DEFAULT_BUILDER_START_URL.to_string())
+            },
+            auth_method,
+            provider: idp,
+            profile_arn: token_file.profile_arn,
+        },
+        usage: None,
+        subscription: None,
+        machine_id: None,
+        group_id: None,
+        tags: Vec::new(),
+        last_error: None,
+        created_at: now,
+        updated_at: now,
+    };
+
+    check_account_usage(account).await
 }
 
 #[cfg(test)]

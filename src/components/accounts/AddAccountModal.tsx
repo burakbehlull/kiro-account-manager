@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   CheckCircle2,
+  Download,
   ExternalLink,
   GitBranch,
   Loader2,
@@ -53,7 +54,7 @@ export function AddAccountModal({
   onClose,
 }: AddAccountModalProps) {
   const { t } = useTranslation();
-  const { upsertAccount } = useAccountsStore();
+  const { upsertAccount, importFromKiroIde } = useAccountsStore();
 
   const [mode, setMode] = useState<"single" | "wizard">("single");
   const [selectedProvider, setSelectedProvider] = useState<IdpType>(initialProvider || "Google");
@@ -202,6 +203,36 @@ export function AddAccountModal({
         </CardHeader>
 
         <CardContent className="space-y-5 pt-5">
+          {/* Kiro IDE'den Tek Tıkla İçe Aktar */}
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/10 p-3">
+            <div className="text-xs">
+              <p className="font-semibold text-foreground">Kiro IDE&apos;den Otomatik Al</p>
+              <p className="text-muted-foreground">
+                Kiro IDE&apos;de giriş yaptıysan URL kopyalamadan doğrudan içeri aktar
+              </p>
+            </div>
+            <Button
+              variant="accent"
+              size="sm"
+              disabled={loading}
+              onClick={async () => {
+                setLoading(true);
+                setError(null);
+                try {
+                  await importFromKiroIde();
+                  onClose();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setLoading(false);
+                }
+              }}
+            >
+              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              <span>Kiro IDE&apos;den Al</span>
+            </Button>
+          </div>
+
           {/* Mode Switcher */}
           <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/50 p-1">
             <button

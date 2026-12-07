@@ -31,6 +31,7 @@ pub fn run() {
             kiro_ide::switch_to_kiro_ide,
             kiro_ide::rollback_kiro_ide,
             kiro_ide::check_kiro_running,
+            kiro_ide::import_from_kiro_ide,
             machine_id::generate_random_machine_id,
             machine_id::get_machine_id_info,
             machine_id::set_os_machine_id,
