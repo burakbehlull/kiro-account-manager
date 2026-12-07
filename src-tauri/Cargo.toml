@@ -1,6 +1,6 @@
 [package]
 name = "kiro-account-manager"
-version = "0.0.1"
+version = "0.0.2"
 description = "Kiro Account Manager - Multi-IdP Account & Proxy Manager"
 authors = ["Kiro Account Manager"]
 edition = "2024"

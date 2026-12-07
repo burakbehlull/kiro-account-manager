@@ -8,6 +8,19 @@ All notable changes and release notes for **Kiro Account Manager** are documente
 
 ---
 
+## [v0.0.2] - 2026-12-07
+
+### Automatic OAuth & Kiro IDE Integration
+- **Temporary `kiro://` Protocol Catcher:** Automatically intercepts `kiro://` OAuth callbacks for **Gmail (Google)** and **GitHub** logins without manual URL copying, then immediately restores the original `Kiro.exe` handler.
+- **One-Click Kiro IDE Import:** Added `import_from_kiro_ide` to read active sessions directly from `~/.aws/sso/cache/kiro-auth-token.json` and fetch usage limits.
+- **Live Kiro IDE Status:** Top bar now polls `Kiro.exe` silently (`Açık` / `Kapalı`) in real time.
+
+### Usage & Branding
+- **Startup Usage Sync:** Automatically fetches all accounts' remaining credits concurrently on startup to display the combined pool total.
+- **Custom App Icons & MSI/Portable Updater:** Updated Windows/macOS/Linux application icons from `public/icon.png` and added install-mode detection (`.msi` vs portable `.exe`) for GitHub Releases updates.
+
+---
+
 ## [v0.0.1] - 2026-12-05
 
 Initial **Tauri v2 + Rust + React** release of Kiro Account Manager.

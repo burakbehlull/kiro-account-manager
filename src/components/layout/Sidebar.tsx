@@ -107,7 +107,7 @@ export function Sidebar({
       {!collapsed && (
         <div className="border-t border-border/60 p-3">
           <div className="rounded-lg border border-border/60 bg-background/50 p-2.5 text-[11px] text-muted-foreground">
-            <span className="font-medium text-foreground">v0.0.1</span> • AES-256-GCM
+            <span className="font-medium text-foreground">v0.0.2</span> • AES-256-GCM
           </div>
         </div>
       )}
